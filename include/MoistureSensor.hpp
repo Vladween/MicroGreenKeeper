@@ -21,6 +21,10 @@ public:
     {
         return analogRead(m_pin);
     }
+    uint8_t percent() const
+    {
+        return map(data(), 4095, 1200, 0, 100);
+    }
 private:
     uint8_t m_pin;
 };

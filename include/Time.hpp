@@ -89,7 +89,6 @@ public:
 
 #define time_from_json(obj, time) do \
 { \
-    if(obj.isNull()) return; \
     time.hours = clamp<uint8_t, 0, 23>(obj["hours"].as<uint8_t>()); \
     time.minutes = clamp<uint8_t, 0, 59>(obj["minutes"].as<uint8_t>()); \
     time.seconds = clamp<uint8_t, 0, 59>(obj["seconds"].as<uint8_t>()); \

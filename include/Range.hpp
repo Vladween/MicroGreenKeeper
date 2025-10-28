@@ -22,7 +22,6 @@ public:
 
 #define range_from_json(obj, range) do \
 { \
-    if(obj.isNull()) return; \
     range.min = obj["min"].as<uint8_t>(); \
     range.max = obj["max"].as<uint8_t>(); \
     if(range.max < range.min) { \

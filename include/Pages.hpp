@@ -291,65 +291,11 @@ constexpr const char* ControlPanel = R"rawliteral(<!DOCTYPE html>
         <div class="controls">
             <button id="updateSettings">Загрузить настройки</button>
         </div>
-        
-        <div class="last-update" id="lastUpdate">
-            Последнее обновление: --
-        </div>
     </div>
 
     <script>
         let currentSettings = {};
         let currentData = {};
-
-        function updateData(data) {
-            currentData = data;
-            
-            document.getElementById('moisture').textContent = `${data.moisture}%`;
-            document.getElementById('temperature').textContent = `${data.temperature}°C`;
-            document.getElementById('humidity').textContent = `${data.humidity}%`;
-
-            const lightElem = document.getElementById('light');
-            lightElem.textContent = data.light ? 'ВКЛ' : 'ВЫКЛ';
-            lightElem.className = data.light ? 'status-value light-on' : 'status-value light-off';
-
-            document.getElementById('real_time').textContent = 
-                `${String(data.real_time.hours).padStart(2, '0')}:${String(data.real_time.minutes).padStart(2, '0')}:${String(data.real_time.seconds).padStart(2, '0')}`;
-
-            // Обновляем поля времени устройства
-            document.getElementById('real_time_hours').value = data.real_time.hours;
-            document.getElementById('real_time_minutes').value = data.real_time.minutes;
-            document.getElementById('real_time_seconds').value = data.real_time.seconds;
-                
-            // Проверяем условия и показываем предупреждения
-            checkWarnings();
-            
-            // Обновление времени последнего обновления
-            document.getElementById('lastUpdate').textContent = 
-                `Последнее обновление: ${new Date().toLocaleTimeString()}`;
-        }
-
-        function updateSettings(settings) {
-            currentSettings = settings;
-            
-            document.getElementById('light_on_hours').value = settings.light_on.hours;
-            document.getElementById('light_on_minutes').value = settings.light_on.minutes;
-            document.getElementById('light_on_seconds').value = settings.light_on.seconds;
-
-            document.getElementById('light_off_hours').value = settings.light_off.hours;
-            document.getElementById('light_off_minutes').value = settings.light_off.minutes;
-            document.getElementById('light_off_seconds').value = settings.light_off.seconds;
-
-            document.getElementById('min_moisture').value = settings.min_moisture;
-
-            document.getElementById('temperature_min').value = settings.temperature_range.min;
-            document.getElementById('temperature_max').value = settings.temperature_range.max;
-
-            document.getElementById('humidity_min').value = settings.humidity_range.min;
-            document.getElementById('humidity_max').value = settings.humidity_range.max;
-            
-            // Проверяем условия после загрузки настроек
-            checkWarnings();
-        }
 
         function checkWarnings() {
             // Сбрасываем все предупреждения
@@ -357,9 +303,6 @@ constexpr const char* ControlPanel = R"rawliteral(<!DOCTYPE html>
             document.getElementById('moisture-warning').style.display = 'none';
             document.getElementById('temperature-warning').style.display = 'none';
             document.getElementById('humidity-warning').style.display = 'none';
-            
-            // Проверяем, есть ли данные и настройки
-            if (!currentData.moisture || !currentSettings.min_moisture) return;
             
             let hasWarnings = false;
             
@@ -397,6 +340,54 @@ constexpr const char* ControlPanel = R"rawliteral(<!DOCTYPE html>
                 document.getElementById('warnings').style.display = 'block';
             }
         }
+
+        function updateData(data) {
+            currentData = data;
+            
+            document.getElementById('moisture').textContent = `${data.moisture}%`;
+            document.getElementById('temperature').textContent = `${data.temperature}°C`;
+            document.getElementById('humidity').textContent = `${data.humidity}%`;
+
+            const lightElem = document.getElementById('light');
+            lightElem.textContent = data.light ? 'ВКЛ' : 'ВЫКЛ';
+            lightElem.className = data.light ? 'status-value light-on' : 'status-value light-off';
+
+            document.getElementById('real_time').textContent = 
+                `${String(data.real_time.hours).padStart(2, '0')}:${String(data.real_time.minutes).padStart(2, '0')}:${String(data.real_time.seconds).padStart(2, '0')}`;
+
+            // Обновляем поля времени устройства
+            document.getElementById('real_time_hours').value = data.real_time.hours;
+            document.getElementById('real_time_minutes').value = data.real_time.minutes;
+            document.getElementById('real_time_seconds').value = data.real_time.seconds;
+                
+            // Проверяем условия и показываем предупреждения
+            checkWarnings();
+        }
+
+        function updateSettings(settings) {
+            currentSettings = settings;
+            
+            document.getElementById('light_on_hours').value = settings.light_on.hours;
+            document.getElementById('light_on_minutes').value = settings.light_on.minutes;
+            document.getElementById('light_on_seconds').value = settings.light_on.seconds;
+
+            document.getElementById('light_off_hours').value = settings.light_off.hours;
+            document.getElementById('light_off_minutes').value = settings.light_off.minutes;
+            document.getElementById('light_off_seconds').value = settings.light_off.seconds;
+
+            document.getElementById('min_moisture').value = settings.min_moisture;
+
+            document.getElementById('temperature_min').value = settings.temperature_range.min;
+            document.getElementById('temperature_max').value = settings.temperature_range.max;
+
+            document.getElementById('humidity_min').value = settings.humidity_range.min;
+            document.getElementById('humidity_max').value = settings.humidity_range.max;
+            
+            // Проверяем условия после загрузки настроек
+            checkWarnings();
+        }
+
+        
 
         async function fetchData() {
             try {

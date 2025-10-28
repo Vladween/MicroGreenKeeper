@@ -5,6 +5,7 @@
 #include <ArduinoJson.hpp>
 
 #include "MoistureSensor.hpp"
+#include "DHTSensor.hpp"
 #include "OutputPin.hpp"
 #include "Range.hpp"
 #include "Time.hpp"
@@ -15,17 +16,17 @@
 #define MOISTURE_PIN 4
 #define DEBUG_PIN    8
 
-#define SSID "Wiskas"
-#define PASS "Galch0n0k"
+#define SSID "MicroGreenKeeper"
+#define PASS "mgk12345"
 
 
 
-WebServer server(80);
+
 
 OutputPin light(LIGHT_PIN);
 OutputPin debug_led(DEBUG_PIN);
 MoistureSensor moisture(MOISTURE_PIN);
-DHT11 dht(DHT_PIN);
+DHT11Sensor dht(DHT_PIN);
 
 Time real_time = { 0, 0, 0 };
 Time light_on = { 8, 0, 0 };
@@ -33,6 +34,105 @@ Time light_off = { 22, 0, 0 };
 uint8_t min_moisture = 45;
 Range temperature_range = { 18, 22 };
 Range humidity_range = { 60, 75 };
+
+
+WebServer server(80);
+
+ArduinoJson::JsonDocument dataJSON;
+ArduinoJson::JsonDocument settingsJSON;
+ArduinoJson::JsonDocument statusJSON;
+
+String serializeData()
+{
+    Serial.print("Reading from sensor, ");
+    const DHT11Sensor::Data& dht_data = dht.data();
+
+    dataJSON["moisture"] = moisture.percent();
+    dataJSON["temperature"] = dht_data.temperature;
+    dataJSON["humidity"] = dht_data.humidity;
+    dataJSON["light"] = light.isOn();
+    time_to_json(dataJSON["real_time"], real_time);
+
+    String json;
+    Serial.print("Serializing JSON... ");
+    serializeJson(dataJSON, json);
+
+    return json;
+}
+
+String serializeSettings()
+{
+    time_to_json(settingsJSON["real_time"], real_time);
+    time_to_json(settingsJSON["light_on"], light_on);
+    time_to_json(settingsJSON["light_off"], light_off);
+    settingsJSON["min_moisture"] = min_moisture;
+    range_to_json(settingsJSON["temperature_range"], temperature_range);
+    range_to_json(settingsJSON["humidity_range"], humidity_range);
+
+    String json;
+    serializeJson(settingsJSON, json);
+
+    return json;
+}
+
+ArduinoJson::DeserializationError deserializeSettings(const String& data, String& result)
+{
+    ArduinoJson::DeserializationError error = deserializeJson(settingsJSON, data);
+    if(error)
+        return error;
+
+    result = "SUCCESS: Updated ";
+    bool need_comma = false;
+            
+    if(settingsJSON["real_time"].is<ArduinoJson::JsonObject>())
+    {
+        time_from_json(settingsJSON["real_time"], real_time);
+
+        result += String(need_comma ? ", " : "") + "real_time";
+        need_comma = true;
+    }
+    if(settingsJSON["light_on"].is<ArduinoJson::JsonObject>())
+    {
+        time_from_json(settingsJSON["light_on"], light_on);
+
+        result += String(need_comma ? ", " : "") + "light_on";
+        need_comma = true;
+    }
+    if(settingsJSON["light_off"].is<ArduinoJson::JsonObject>())
+    {
+        time_from_json(settingsJSON["light_off"], light_off);
+
+        result += String(need_comma ? ", " : "") + "light_off";
+        need_comma = true;
+    }
+    if(settingsJSON["min_moisture"].is<ArduinoJson::JsonInteger>())
+    {
+        min_moisture = settingsJSON["min_moisture"].as<uint8_t>();
+
+        result += String(need_comma ? ", " : "") + "min_moisture";
+        need_comma = true;
+    }
+    if(settingsJSON["temperature_range"].is<ArduinoJson::JsonObject>())
+    {
+        range_from_json(settingsJSON["temperature_range"], temperature_range);
+
+        result += String(need_comma ? ", " : "") + "temperature_range";
+        need_comma = true;
+    }
+    if(settingsJSON["humidity_range"].is<ArduinoJson::JsonObject>())
+    {
+        range_from_json(settingsJSON["humidity_range"], humidity_range);
+
+        result += String(need_comma ? ", " : "") + "humidity_range";
+        need_comma = true;
+    }
+    if(!need_comma)
+    {
+        result += "nothing";
+    }
+
+    return ArduinoJson::DeserializationError::Ok;
+}
 
 void handleData()
 {
@@ -44,105 +144,36 @@ void handleData()
         Serial.println("ERROR: Method not allowed!");
         return;
     }
+    Serial.print("All good here, ");
 
-    ArduinoJson::JsonDocument doc;
-
-    int temp = 0, humd = 0, s = 0;
-    if(!(s = dht.readTemperatureHumidity(temp, humd)))
-        temp = s;
-
-    doc["moisture"] = moisture.data();
-    doc["temperature"] = temp;
-    doc["humidity"] = humd;
-    doc["light"] = light.isOn();
-    time_to_json(doc["real_time"], real_time);
-
-    String json;
-    serializeJson(doc, json);
-
-    server.send(200, "application/json", json);
+    server.send(200, "application/json", serializeData());
     Serial.println("SUCCESS");
 }
 void handleSettings()
 {
     Serial.print("Processing /api/settings request: ");
 
-    ArduinoJson::JsonDocument doc;
-
     switch(server.method())
     {
     case HTTP_GET:
         {
-            time_to_json(doc["real_time"], real_time);
-            time_to_json(doc["light_on"], light_on);
-            time_to_json(doc["light_off"], light_off);
-            doc["min_moisture"] = min_moisture;
-            range_to_json(doc["temperature_range"], temperature_range);
-            range_to_json(doc["humidity_range"], humidity_range);
-
-            String json;
-            serializeJson(doc, json);
-
-            server.send(200, "application/json", json);
+            server.send(200, "application/json", serializeSettings());
             Serial.println("SUCCESS");
         }
         break;
     case HTTP_POST:
         {
-            String data = server.arg("plain");
+            String data = server.arg("plain"), result;
 
-            ArduinoJson::DeserializationError error = deserializeJson(doc, data);
+            ArduinoJson::DeserializationError error = deserializeSettings(data, result);
             if(error)
             {
-                String err = "ERROR: Failed parsing received JSON!";
+                static constexpr const char err[] = "ERROR: Failed parsing received JSON!";
                 server.send(400, "text/plain", err);
                 Serial.println(err);
                 return;
             }
-
-            String result = "SUCCESS: Updated ";
-            bool need_comma = false;
-            
-            if(doc["real_time"].is<ArduinoJson::JsonObject>())
-            {
-                time_from_json(doc["real_time"], real_time);
-
-                result += String(need_comma ? ", " : "") + "real_time";
-                need_comma = true;
-            }
-            if(doc["light_on"].is<ArduinoJson::JsonObject>())
-            {
-                time_from_json(doc["light_on"], light_on);
-
-                result += String(need_comma ? ", " : "") + "light_on";
-                need_comma = true;
-            }
-            if(doc["min_moisture"].is<ArduinoJson::JsonInteger>())
-            {
-                min_moisture = doc["min_moisture"].as<uint8_t>();
-
-                result += String(need_comma ? ", " : "") + "min_moisture";
-                need_comma = true;
-            }
-            if(doc["temperature_range"].is<ArduinoJson::JsonObject>())
-            {
-                range_from_json(doc["temperature_range"], temperature_range);
-
-                result += String(need_comma ? ", " : "") + "temperature_range";
-                need_comma = true;
-            }
-            if(doc["humidity_range"].is<ArduinoJson::JsonObject>())
-            {
-                range_from_json(doc["humidity_range"], humidity_range);
-
-                result += String(need_comma ? ", " : "") + "humidity_range";
-                need_comma = true;
-            }
-            if(!need_comma)
-            {
-                result += "nothing";
-            }
-
+  
             server.send(200, "text/plain", result);
             Serial.println(result);
         }
@@ -168,13 +199,11 @@ void handleStatus()
 
     ArduinoJson::JsonDocument doc;
 
-    int temp = 0, humd = 0, s;
-    if(!(s = dht.readTemperatureHumidity(temp, humd)))
-        temp = s;
+    const DHT11Sensor::Data& dht_data = dht.data();
 
     doc["moisture"] = moisture.data();
-    doc["temperature"] = temp;
-    doc["humidity"] = humd;
+    doc["temperature"] = dht_data.temperature;
+    doc["humidity"] = dht_data.humidity;
     doc["light"] = light.isOn();
     time_to_json(doc["real_time"], real_time);
     time_to_json(doc["light_on"], light_on);
@@ -236,21 +265,15 @@ void setup()
 {
     Serial.begin(115200);
 
-    dht.setDelay(100);
     blink();
 	Serial.println("Starting...");
 
-	WiFi.mode(WIFI_STA);
+	Serial.print("Starting SSID \"" SSID "\"");   
+    WiFi.mode(WIFI_AP);
 	WiFi.setTxPower(WIFI_POWER_8_5dBm);
-	WiFi.begin(SSID, PASS);
-  
-	Serial.print("Connecting to SSID \"" SSID "\"");
-	while (WiFi.status() != WL_CONNECTED) {
-		delay(500);
-		Serial.print(".");
-	}
-  
-	Serial.println("\nConnected! IP: " + WiFi.localIP().toString());
+	WiFi.softAP(SSID, PASS);
+
+	Serial.println("\nHosting at IP: " + WiFi.softAPIP().toString());
 
     server.on("/", handleRoot);
     server.on("/api/data", handleData);
@@ -263,7 +286,7 @@ void setup()
 
 void loop()
 {
-    server.handleClient();
     updateTime();
-    delay(10);
+    server.handleClient();
+    delay(50);
 }
